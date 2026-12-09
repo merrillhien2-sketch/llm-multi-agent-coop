@@ -24,6 +24,39 @@ system.add_tool(CalculatorTool())
 print(system.solve("计算 2 的 10 次方")["final_result"])
 ```
 
+## 自检
+
+在仓库根目录执行：
+
+```
+python -m pytest -q
+python selfcheck.py
+```
+
+pytest 输出（Python 3.12.10，未安装 torch、transformers、faiss、langchain）：
+
+```
+.........                                                                [100%]
+9 passed in 0.52s
+```
+
+selfcheck 输出：
+
+```
+PASS package import
+PASS memory
+PASS tools
+Starting multi-agent pipeline for task: selfcheck task
+Pipeline: Planner -> Executor -> Reviewer
+
+Pipeline completed. Final result from Reviewer:
+Reviewer:Executor:Planner:selfcheck task
+PASS orchestration
+4/4 checks passed
+```
+
+pytest 覆盖 4 条记忆用例、3 条工具用例、2 条编排用例；selfcheck 依次检查包导入、记忆、工具、编排，任一失败打印 FAIL 并以退出码 1 结束。
+
 ## 能做什么
 
 - `Orchestrator.run_pipeline()` 按 `pipeline` 顺序逐个调 agent，把上一步结果赋给 `current_input`，结果按 agent 名存进字典并追加一条到 `task_history`。
@@ -43,15 +76,15 @@ print(system.solve("计算 2 的 10 次方")["final_result"])
 - `multiagent/orchestrator.py`：`Orchestrator` 管 agent 注册和顺序执行，`MultiAgentSystem` 负责装配默认三个角色、工具、记忆和 RAG。
 - `multiagent/tools.py`：`BaseTool` 定义 `name`、`description`、`execute`、`get_schema` 四个方法，`ToolManager` 负责注册、查找、执行和拼工具说明。
 - `multiagent/memory.py`：`ShortTermMemory` 带 `max_size` 上限，`LongTermMemory` 读写 JSON 文件，`MemoryManager` 把两者合成一个检索入口。
-- `multiagent/rag.py`：`RAGManager` 负责 embedding、faiss 索引、top_k 检索和索引落盘，原文另外写进同名的 `_meta.json`。
+- `multiagent/rag.py`：`RAGManager` 负责 embedding、faiss 索引、top_k 检索和索引落盘，原文另外写进同名的 `_meta.json`；`faiss`、`transformers`、`torch` 在方法里导入，`import multiagent` 不依赖这三个库。
 - `multiagent/cli.py`：解析任务、管线、记忆路径、文档路径和 `--status` 五个参数。
-- `multiagent/__init__.py`：导出 agent、`Orchestrator`、记忆类、三个工具类和 `RAGManager`；`ReviewerAgent` 和 `CodeExecutorTool` 没有导出。
+- `multiagent/__init__.py`：导出 agent、`Orchestrator`、`MultiAgentSystem`、`create_multi_agent_system`、记忆类、四个工具类和 `RAGManager`。
+- `tests/`：pytest 覆盖记忆、工具、编排，以及没有 langchain 时的 Planner 兜底。
+- `selfcheck.py`：依次检查包导入、记忆、工具、编排，失败时退出码为 1。
 - `examples/multi_agent_workflow.py`：塞三篇说明文档，跑一次默认管线并打印最终结果和系统状态。
 
 ## 已知限制
 
-- 项目没有自动化测试，agent 管线、工具返回值和 RAG 检索结果全靠手动跑。
-- `create_multi_agent_system` 只定义在 `multiagent/orchestrator.py` 里，包根没有导出，`examples/multi_agent_workflow.py` 第 1 行 `from multiagent import create_multi_agent_system` 会抛 ImportError。
 - `MultiAgentSystem.__init__` 里直接 `ToolManager()`，没有调用 `create_default_tool_manager()`，默认状态下 Executor 的工具列表为空，CLI 也没有注册工具的参数。
 - 三个 agent 的 `_call_llm()` 写死 `langchain.llms.OpenAI`，只捕获 `ImportError`；langchain 已安装但缺 `OPENAI_API_KEY` 时，`OpenAI()` 初始化会直接抛错，兜底分支不执行。
 - 兜底返回的是硬编码内容（固定三步计划、`score: 80`），和输入任务无关。

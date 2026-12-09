@@ -1,21 +1,24 @@
 from typing import List, Dict, Any, Optional
-import faiss
 import numpy as np
-from transformers import AutoTokenizer, AutoModel
-import torch
+import json
 
 
 class RAGManager:
     def __init__(self, embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2", vector_db_path: Optional[str] = None):
         self.embedding_model = embedding_model
         self.vector_db_path = vector_db_path
-        self.tokenizer = AutoTokenizer.from_pretrained(embedding_model)
-        self.model = AutoModel.from_pretrained(embedding_model)
+        self.tokenizer = None
+        self.model = None
         self.index = None
         self.documents = []
         self._init_index()
 
     def _init_index(self):
+        import faiss
+        from transformers import AutoTokenizer, AutoModel
+
+        self.tokenizer = AutoTokenizer.from_pretrained(self.embedding_model)
+        self.model = AutoModel.from_pretrained(self.embedding_model)
         self.model.eval()
         if self.vector_db_path and self._load_index():
             pass
@@ -23,10 +26,10 @@ class RAGManager:
             self.index = faiss.IndexFlatL2(384)
 
     def _load_index(self) -> bool:
+        import faiss
         try:
             self.index = faiss.read_index(self.vector_db_path)
             meta_path = self.vector_db_path.replace(".index", "_meta.json")
-            import json
             with open(meta_path, 'r', encoding='utf-8') as f:
                 self.documents = json.load(f)
             return True
@@ -35,13 +38,14 @@ class RAGManager:
 
     def _save_index(self):
         if self.vector_db_path and self.index:
+            import faiss
             faiss.write_index(self.index, self.vector_db_path)
             meta_path = self.vector_db_path.replace(".index", "_meta.json")
-            import json
             with open(meta_path, 'w', encoding='utf-8') as f:
                 json.dump(self.documents, f)
 
     def _get_embedding(self, text: str) -> np.ndarray:
+        import torch
         inputs = self.tokenizer(text, return_tensors="pt", padding=True, truncation=True)
         with torch.no_grad():
             outputs = self.model(**inputs)
@@ -84,6 +88,7 @@ class RAGManager:
         return len(self.documents)
 
     def clear(self):
+        import faiss
         self.index = faiss.IndexFlatL2(384)
         self.documents = []
         self._save_index()

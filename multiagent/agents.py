@@ -1,5 +1,6 @@
 from typing import List, Dict, Any, Optional, Callable
 from abc import ABC, abstractmethod
+import json
 from .memory import MemoryManager
 from .tools import ToolManager, BaseTool
 from .rag import RAGManager
